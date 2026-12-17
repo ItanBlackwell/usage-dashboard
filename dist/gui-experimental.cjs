@@ -3688,13 +3688,18 @@ function sidebarMount(documentRef=document){
 }
 function indicatorMount(documentRef=document){
   const sidebar=sidebarMount(documentRef);
-  if(sidebar)return sidebar;
-  // A vertical sidebar may exist before its Portal mounts. Never mistake
-  // that transient state, or an unknown layout, for the horizontal layout.
-  if(documentRef.querySelector(VERTICAL_SIDEBAR_SELECTOR))return null;
+  if(sidebar&&sidebar.getClientRects().length>0)return sidebar;
+  // Keep the indicator available when desktop shell slots change or disappear.
+  // The fixed anchor uses only our own DOM and never relocates native controls.
   const topTabs=Array.from(documentRef.querySelectorAll(TOP_TABS_SELECTOR)).some(tabs=>
     !tabs.closest('[data-slot="mobile-tabs-drawer"]')&&tabs.getClientRects().length>0);
-  return topTabs?documentRef.body:null;
+  if(topTabs)return documentRef.body;
+  // Avoid the fallback in narrow/mobile layouts. A later sidebar mount will
+  // replace the fixed anchor through the existing observer and watchdog.
+  const width=documentRef.documentElement?.clientWidth||0;
+  const mobileDrawer=Array.from(documentRef.querySelectorAll('[data-slot="mobile-tabs-drawer"]')).some(
+    drawer=>drawer.getClientRects().length>0);
+  return width>=768&&!mobileDrawer?documentRef.body:null;
 }
 function layoutMutation(change){
   const source=change.target;
