@@ -673,7 +673,7 @@ jobs:
                   assert z.testzip() is None
                   names=z.namelist()
                   assert names and not any('/tests/' in '/'+name or name.endswith('Test-UsageDashboard.ps1') for name in names)
-                  assert not any(name.endswith(('pairing.json','settings.json','binding.json','snapshot.json','.env')) for name in names)
+                  assert not any(name.endswith(('pairing.json','settings.json','binding.json','snapshot.json','bridge-token.js','bridge-token.json','.env')) for name in names)
                   assert not any('billing-sessions/' in name or '.usage-dashboard-userdata/' in name for name in names)
                   assert not any('/browser-extension/' in name or name.endswith(('/balance-bridge.cjs','/BROWSER_EXTENSION.md')) for name in names)
                   assert not any('playwright' in name.lower() or name.endswith(('/billing-runtime.json','/BillingWindow.ps1','/billing-session.cjs','/BILLING_SESSION.md')) for name in names)
@@ -683,6 +683,61 @@ jobs:
                       assert 'Usage-Dashboard/docs/OPENCODE_BUDGETS.md' in names
                       assert 'Usage-Dashboard/docs/PROVIDER_METRICS.md' in names
           PYCODE
+      - name: Validate native Rune payload and backward-compatible portable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          find dist/rune -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -print0 | xargs -0 -n 1 node --check
+          node <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+          const v=require('./package.json').version;
+          const base='./dist/rune',legacy=require('./src/auto-update.cjs');
+          const native=require(base+'/usage-dashboard-rune-backend/auto-update.cjs');
+          const zip=fs.readFileSync('release/Usage-Dashboard-Portable-'+v+'.zip');
+          const payload=native.readPortable(zip,v);
+          assert.equal(payload.manifest.version,v);
+          assert(legacy.readPortable(zip,v)['dist/gui-experimental.cjs']);
+          assert(native.newer('0.15.0','0.15.0-preview.9'));
+          const locales=path.join(base,payload.manifest.gui.id,'locales');
+          const names=fs.readdirSync(locales);
+          assert.equal(names.length,63);
+          const reference=JSON.parse(fs.readFileSync(path.join(locales,'en.json')));
+          const keys=Object.keys(reference).sort();
+          const placeholders=s=>[...s.matchAll(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g)].map(m=>m[1]).sort();
+          for(const name of names){
+            const catalog=JSON.parse(fs.readFileSync(path.join(locales,name)));
+            assert.deepEqual(Object.keys(catalog).sort(),keys,name);
+            for(const key of keys){
+              assert.equal(typeof catalog[key],'string',name+': '+key);
+              assert.deepEqual(placeholders(catalog[key]),placeholders(reference[key]),name+': '+key);
+            }
+          }
+          NODE
+      - name: Verify opaque account handle lifecycle and activation
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {makeService} from './dist/rune/usage-dashboard-rune-backend/server.mjs';
+          const a={id:'opencode:fixture-a',provider:'opencode',kind:'api',source:'OpenCode',state:'ok',active:true};
+          const b={...a,id:'opencode:fixture-b',active:false};
+          let rows=[a,b],activated=[];
+          const options={read:async()=>({accounts:rows}),readOrgs:async()=>({organizations:[]}),observe:async()=>[],activate:async({id})=>activated.push(id)};
+          const service=makeService({},options);
+          const get=async s=>JSON.parse((await s.refresh(true)).details).accounts;
+          const first=await get(service);
+          assert.equal(first.length,2);
+          for(const row of first)assert.match(row.id,/^[a-f0-9]{64}$/);
+          assert.notEqual(first[0].id,first[1].id);
+          assert(!JSON.stringify(first).includes(a.id));
+          assert.deepEqual((await get(service)).map(x=>x.id),first.map(x=>x.id));
+          assert.equal((await service.select(first[1].id)).status,'ok');
+          assert.deepEqual(activated,[b.id]);
+          assert.notEqual((await get(makeService({},options)))[0].id,first[0].id);
+          rows=[a];await get(service);
+          assert.equal((await service.select(first[1].id)).status,'switch_failed');
+          rows=[a,b];assert.notEqual((await get(service))[1].id,first[1].id);
+          NODE
       - name: Scan release archives for credential patterns
         run: python3 tools/check-release-secrets.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -758,3 +813,31 @@ jobs:
           & ./installer/Uninstall-UsageDashboard.ps1 -PurgeCachedData
           if (-not $?) { throw 'Uninstaller failed' }
           if (Test-Path $target) { throw 'Plugin still installed' }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Native Rune installation, status, upgrade and removal (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node build.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'ud-rune-appdata'
+          $env:OPENCODE_CONFIG_DIR = Join-Path $env:RUNNER_TEMP 'ud-rune-config'
+          $profile = Join-Path $env:APPDATA 'rune-opencode.stable'
+          New-Item -ItemType Directory -Path $profile -Force | Out-Null
+          $root = (Get-Location).Path
+          $package = Join-Path $env:RUNNER_TEMP 'ud-rune-package'
+          New-Item -ItemType Directory -Path $package -Force | Out-Null
+          Copy-Item -Path './dist/rune/*' -Destination $package -Recurse
+          Copy-Item -LiteralPath './package.json' -Destination $package
+          $legacy = Join-Path $env:OPENCODE_CONFIG_DIR 'plugins/usage-dashboard'
+          New-Item -ItemType Directory -Path $legacy -Force | Out-Null
+          [IO.File]::WriteAllText((Join-Path $legacy 'keep.txt'),'keep')
+          foreach ($mode in @('Install','Status','Install','Status','Uninstall')) {
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/installer/Manage-UsageDashboard.ps1" -Mode $mode -PackageRoot $package
+            if ($LASTEXITCODE -ne 0) { throw "Native $mode failed" }
+          }
+          if (Test-Path (Join-Path $profile 'plugins/usage-dashboard-placement-test')) { throw 'GUI still installed' }
+          if (Test-Path (Join-Path $env:OPENCODE_CONFIG_DIR 'plugins/usage-dashboard-rune-backend')) { throw 'Backend still installed' }
+          if (-not (Test-Path (Join-Path $legacy 'keep.txt'))) { throw 'Legacy installation changed' }

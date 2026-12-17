@@ -61,3 +61,6 @@ const text = banner + `'use strict';\n` +
 fs.mkdirSync(path.join(root,'dist'),{recursive:true});
 fs.writeFileSync(path.join(root,'dist/gui-experimental.cjs'),text);
 console.log(`Built dist/gui-experimental.cjs (${Buffer.byteLength(text)} bytes)`);
+
+// The native 2.6+ contract has a separate GUI and host-side server plugin.
+require('./tools/build-rune.cjs');
