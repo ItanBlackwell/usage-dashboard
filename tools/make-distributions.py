@@ -6,6 +6,7 @@
 """Build reproducible, secret-free Source and one-click Portable ZIP distributions."""
 from pathlib import Path
 import json
+import hashlib
 import subprocess
 import stat
 import zipfile
@@ -19,7 +20,8 @@ portable_files = (
     'package.json', 'package-lock.json', 'dist/gui-experimental.cjs',
     'installer/Common.ps1', 'installer/Install-UsageDashboard.ps1',
     'installer/Uninstall-UsageDashboard.ps1',
-    'Install.cmd', 'Uninstall.cmd', 'README.md', 'LICENSE', 'NOTICE',
+    'Install.cmd', 'Uninstall.cmd', 'Status.cmd', 'README.md', 'LICENSE', 'NOTICE',
+    'installer/Manage-Rune.ps1', 'installer/Manage-UsageDashboard.ps1',
     'docs/INSTALLATION.md', 'docs/OPENCODE_BUDGETS.md', 'docs/PROVIDER_METRICS.md', 'usage-dashboard-preview.png',
 )
 def add_file(z, p, name):
@@ -42,6 +44,21 @@ with zipfile.ZipFile(portable, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             raise RuntimeError('Unsafe source path')
         if not p.is_file(): raise RuntimeError(f'Missing portable file: {name}')
         add_file(z, p, f'Usage-Dashboard/{name}')
+    native = ROOT / 'dist/rune'
+    update = json.loads((native / 'UpdateManifest.json').read_text(encoding='utf-8'))
+    if update['version'] != version:
+        raise RuntimeError('Native update version mismatch')
+    for name in ('UpdateManifest.json', 'KnownBuilds.json'):
+        add_file(z, native / name, f'Usage-Dashboard/{name}')
+    for part in (update['gui'], update['backend']):
+        for name, checksum in sorted(part['files'].items()):
+            relative = Path(part['id']) / name
+            if relative.is_absolute() or '..' in relative.parts:
+                raise RuntimeError('Invalid native payload path')
+            p = native / relative
+            if hashlib.sha256(p.read_bytes()).hexdigest() != checksum:
+                raise RuntimeError(f'Native payload checksum mismatch: {relative}')
+            add_file(z, p, f'Usage-Dashboard/{relative.as_posix()}')
 
 source = release / f'Usage-Dashboard-Source-{version}.zip'
 excludes = {'.git', '.github-cache', 'release', 'node_modules', '__pycache__', 'tests', 'billing-sessions', '.usage-dashboard-userdata', '.usage-dashboard-legacy-backups', 'vendor', 'browser-extension'}
@@ -67,7 +84,7 @@ with zipfile.ZipFile(source, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             continue
         if not p.is_file() or p.is_symlink() or any(part in excludes or part.startswith('.billing-runtime-') for part in p.relative_to(ROOT).parts): continue
         if p.relative_to(ROOT).as_posix() in {'src/balance-bridge.cjs', 'docs/BROWSER_EXTENSION.md', 'src/billing-session.cjs', 'docs/BILLING_SESSION.md', 'billing-runtime.json', 'installer/BillingWindow.ps1'}: continue
-        if p.name in {'pairing.json', 'settings.json', 'binding.json', 'snapshot.json', 'Test-UsageDashboard.ps1', 'test-results.txt'} or p.name.startswith('.env') or p.suffix in {'.tmp','.bak','.log'}: continue
+        if p.name in {'pairing.json', 'settings.json', 'binding.json', 'snapshot.json', 'bridge-token.js', 'bridge-token.json', 'Test-UsageDashboard.ps1', 'test-results.txt'} or p.name.startswith('.env') or p.suffix in {'.tmp','.bak','.log'}: continue
         add_file(z, p, f'Usage-Dashboard-Source/{p.relative_to(ROOT).as_posix()}')
         packaged.append(p.relative_to(ROOT).as_posix())
     info = zipfile.ZipInfo('Usage-Dashboard-Source/SOURCE_MANIFEST.json', date_time=(1980, 1, 1, 0, 0, 0))

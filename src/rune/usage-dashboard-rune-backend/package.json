@@ -1,0 +1,1 @@
+{"name":"usage-dashboard-rune-backend","version":"0.15.0","private":true,"type":"module","exports":{"./server":"./server.mjs"}}

@@ -1,0 +1,7 @@
+id = "usage-dashboard-placement-test"
+name = "Usage Dashboard"
+version = "0.15.0"
+contract = "1.21"
+description = "Native account dashboard with real provider metrics through a protected local server bridge."
+entry = "init.js"
+capabilities = ["server-write"]

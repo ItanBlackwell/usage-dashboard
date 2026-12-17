@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.15.0
+
+- Support OpenCode Desktop 2.6.0 through a native Rune sidebar indicator and a protected host-side server plugin (contract 1.21); retain the legacy GUI.
+- Restore the themed fixed-width popup, active account switching, quota and balance metrics, reset tooltips, and thicker centered rings.
+- Add complete native catalogs for all 63 supported interface languages, including RTL and localized number, date and currency formatting.
+- Restore interactive seven-day quota charts with account selection, hover/day values, observed zeros and missing-day gaps.
+- Restore the built-in stable-release updater with bounded checks, a GUI watchdog, checksum verification and coordinated two-component replacement.
+- Add a unified portable installer, preview migration and native status checks. Local session cost/token estimates are not available through the native 2.6.0 contract.
+
 ## 0.14.2
 
 - Add opt-in automatic installation and default update notifications for Windows portable installations, with SHA-256 verification, bounded downloads and rollback on replacement errors.

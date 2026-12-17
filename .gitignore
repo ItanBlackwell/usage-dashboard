@@ -19,3 +19,6 @@ dist/*.map
 .env.*
 !*.example
 .usage-dashboard-legacy-backups/
+dist/rune/
+**/bridge-token.js
+**/bridge-token.json

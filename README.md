@@ -27,17 +27,16 @@ Desktop versions.
 
 ## Installation (Windows)
 
-1. Download **Usage-Dashboard-Portable-0.14.2.zip** from the [latest GitHub Release](https://github.com/ItanBlackwell/usage-dashboard/releases/latest).
+1. Download **Usage-Dashboard-Portable-0.15.0.zip** from the [latest GitHub Release](https://github.com/ItanBlackwell/usage-dashboard/releases/latest).
 2. Extract the ZIP and completely close OpenCode Desktop.
-3. Run **`Install.cmd`** by double-clicking it, then restart OpenCode.
-4. Go to **Settings → General → Interface layout** and choose **Side tabs**, **Inbox**, or **Top tabs**.
+3. For OpenCode 2.6.0, start it once before installation so the Rune profile exists, then quit it completely. Run **`Install.cmd`** by double-clicking it, then restart OpenCode.
+4. For OpenCode 2.6.0, select the **Sidebar** layout and approve the plugin's server-write permission if prompted. The legacy GUI supports Side tabs, Inbox and Top tabs.
 5. Look for the circular Usage Dashboard indicator in the lower-left corner (inside the sidebar when present).
 
 No separate Node.js, OpenCode CLI or manual PowerShell commands are required
 for Portable installation. The script uses built-in Windows PowerShell.
 
-**Note:** Top tabs uses a compact floating indicator with 16 px edge spacing; layout compatibility depends
-on the experimental Desktop DOM. If the indicator is missing, restart OpenCode.
+**Compatibility:** OpenCode Desktop 2.6.0 uses the native Rune GUI (contract 1.21) and a host-side server plugin. The portable package also retains the legacy GUI for older Desktop versions. Existing 0.14.x users moving to 2.6.0 must run the portable installer once. Native placement is verified in Sidebar; other native layouts are not confirmed. Run `Status.cmd` to verify the native installation.
 
 See [Installation and troubleshooting](docs/INSTALLATION.md) for details.
 
@@ -102,7 +101,7 @@ days, including today. Select an OpenAI subscription to compare its observed
 model cost across accounts in USD. Missing readings leave gaps, confirmed
 zeros remain visible, and today's line segment is dashed. The selector
 does not activate credentials. Codex history grows from observed data;
-local cost history uses the host statistics API.
+local cost history uses the legacy host statistics API. The native 2.6.0 server contract does not expose this API; local session cost and token estimates are unavailable in the native GUI.
 
 Since version 0.14.0, browser-based billing and the companion extension are retired.
 Existing provider connections are used directly; no extra browser login is required.
@@ -116,8 +115,9 @@ The popup footer provides update checks and optional automatic installation for 
 
 ## Features
 
-- Lower-left icon with colored quota rings and a compact account popup across all three layouts.
-- Larger responsive popup (354 px wide, up to 598 px high), with a seven-day usage line chart.
+- Lower-left icon with colored quota rings and a compact account popup; native Sidebar placement in OpenCode 2.6.0.
+- Theme-aware native popup with fixed 340-point width, thicker quota rings and interactive seven-day usage charts.
+- All 63 OpenCode 2.6.0 interface languages, including RTL formatting.
 - Five-hour and weekly quota windows, plus monthly windows where supported.
 - Hover over a quota reset countdown to see its exact local reset time.
 - Serialized account switching: new selections replace pending unstarted
@@ -157,8 +157,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and the
 
 Usage Dashboard communicates with connected provider endpoints to obtain
 available usage data; it is not an official product of OpenCode or the AI
-providers it integrates with. It does not launch browsers, inspect browser
-profiles, or require extensions or an HTTP receiver for financial metrics.
+providers it integrates with. It does not launch browsers, inspect browser profiles, or require extensions. The native GUI accesses sanitized metrics from the host-side plugin via an installation-specific protected local RPC bridge; credentials remain in the host.
 Do not share credentials or cached private information.
 
 Copyright (c) 2026 ItanBlackwell. Licensed under MPL-2.0.
