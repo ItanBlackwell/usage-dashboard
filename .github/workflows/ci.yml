@@ -687,7 +687,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find dist/rune -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -exec node --check {} \;
+          find dist/rune -type f \( -name '*.js' -o -name '*.cjs' -o -name '*.mjs' \) -print0 | xargs -0 -n 1 node --check
           node <<'NODE'
           const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
           const v=require('./package.json').version;
@@ -712,6 +712,31 @@ jobs:
               assert.deepEqual(placeholders(catalog[key]),placeholders(reference[key]),name+': '+key);
             }
           }
+          NODE
+      - name: Verify opaque account handle lifecycle and activation
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {makeService} from './dist/rune/usage-dashboard-rune-backend/server.mjs';
+          const a={id:'opencode:fixture-a',provider:'opencode',kind:'api',source:'OpenCode',state:'ok',active:true};
+          const b={...a,id:'opencode:fixture-b',active:false};
+          let rows=[a,b],activated=[];
+          const options={read:async()=>({accounts:rows}),readOrgs:async()=>({organizations:[]}),observe:async()=>[],activate:async({id})=>activated.push(id)};
+          const service=makeService({},options);
+          const get=async s=>JSON.parse((await s.refresh(true)).details).accounts;
+          const first=await get(service);
+          assert.equal(first.length,2);
+          for(const row of first)assert.match(row.id,/^[a-f0-9]{64}$/);
+          assert.notEqual(first[0].id,first[1].id);
+          assert(!JSON.stringify(first).includes(a.id));
+          assert.deepEqual((await get(service)).map(x=>x.id),first.map(x=>x.id));
+          assert.equal((await service.select(first[1].id)).status,'ok');
+          assert.deepEqual(activated,[b.id]);
+          assert.notEqual((await get(makeService({},options)))[0].id,first[0].id);
+          rows=[a];await get(service);
+          assert.equal((await service.select(first[1].id)).status,'switch_failed');
+          rows=[a,b];assert.notEqual((await get(service))[1].id,first[1].id);
           NODE
       - name: Scan release archives for credential patterns
         run: python3 tools/check-release-secrets.py
